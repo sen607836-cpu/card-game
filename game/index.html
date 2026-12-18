@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Court — a card duel</title>
+<style>
+  :root {
+    --ink: #f3e9d2; --ink-dim: #cbbfa3; --gold: #c9a227; --gold-hi: #e8c766;
+    --felt: #241631; --felt-2: #31204a; --panel: rgba(20, 12, 34, 0.88);
+    --red: #e0483e; --green: #57c46a; --blue: #4aa3d8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif; color: var(--ink);
+    background: #120a1f radial-gradient(1200px 700px at 50% 30%, #38235c 0%, #1c1030 55%, #0d0718 100%);
+    overflow: hidden; user-select: none; -webkit-user-select: none;
+  }
+  #stage { position: relative; width: 1280px; height: 860px; margin: 0 auto; transform-origin: top center; }
+  #embers { position: absolute; inset: 0; pointer-events: none; }
+  .screen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; }
+  .screen.on { display: flex; }
+  button { font-family: inherit; cursor: pointer; }
+  .btn {
+    background: linear-gradient(180deg, #4a2f14, #33200d); color: var(--gold-hi);
+    border: 2px solid var(--gold); border-radius: 10px; padding: 12px 34px;
+    font-size: 20px; letter-spacing: 2px; box-shadow: 0 4px 14px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,233,184,.35);
+    transition: transform .12s, filter .12s;
+  }
+  .btn:hover { filter: brightness(1.25); transform: translateY(-2px); }
+  .btn:disabled { opacity: .45; cursor: default; transform: none; }
+  .btn.small { padding: 7px 16px; font-size: 15px; letter-spacing: 1px; border-radius: 8px; }
+  .btn.ghost { background: rgba(20,12,34,.7); color: var(--ink-dim); border-color: #6b5a8f; }
+
+  /* ---------- title ---------- */
+  #screen-title { justify-content: center; gap: 0; text-align: center; }
+  .crest { font-size: 74px; color: var(--gold-hi); text-shadow: 0 0 34px rgba(232,199,102,.55); line-height: 1; }
+  h1.title {
+    font-size: 92px; letter-spacing: 6px; font-variant: small-caps; line-height: 1.02;
+    background: linear-gradient(180deg, #fff3d6, var(--gold-hi) 55%, #9a7414);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 4px 10px rgba(0,0,0,.7));
+  }
+  .subtitle { font-size: 22px; font-style: italic; color: var(--ink-dim); margin: 10px 0 30px; letter-spacing: 1px; }
+  .title-cards { display: flex; gap: 18px; margin-bottom: 34px; }
+  .title-cards .card { transform: rotate(var(--tilt)); animation: bob 3.4s ease-in-out infinite; animation-delay: var(--d); }
+  @keyframes bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -9px; } }
+  .title-row { display: flex; gap: 16px; align-items: center; }
+  .diff-row { display: flex; gap: 10px; margin-top: 22px; align-items: center; color: var(--ink-dim); font-size: 16px; }
+  .diff-row button {
+    background: rgba(20,12,34,.75); color: var(--ink-dim); border: 1px solid #6b5a8f;
+    border-radius: 999px; padding: 6px 18px; font-size: 16px;
+  }
+  .diff-row button.sel { color: #1c1030; background: var(--gold-hi); border-color: var(--gold-hi); font-weight: bold; }
+  .title-foot { margin-top: 26px; color: #8f7fb3; font-size: 15px; font-style: italic; }
+
+  /* ---------- court (ladder) ---------- */
+  #screen-court { padding-top: 44px; }
+  #screen-court h2 { font-size: 44px; font-variant: small-caps; letter-spacing: 4px; color: var(--gold-hi); }
+  #screen-court .lede { color: var(--ink-dim); font-style: italic; margin: 8px 0 30px; font-size: 18px; }
+  .rivals { display: flex; gap: 20px; }
+  .rival-card {
+    width: 218px; background: var(--panel); border: 2px solid #6b5a8f; border-radius: 14px;
+    padding: 14px 14px 16px; text-align: center; position: relative;
+    box-shadow: 0 10px 26px rgba(0,0,0,.55); transition: transform .15s, border-color .15s;
+  }
+  .rival-card.open:hover { transform: translateY(-6px); border-color: var(--gold-hi); }
+  .rival-card.locked { filter: grayscale(.85) brightness(.62); }
+  .rival-card .portrait { border-radius: 90px 90px 10px 10px; overflow: hidden; border: 2px solid var(--gold); height: 190px; }
+  .rival-card .portrait svg { width: 100%; height: 100%; display: block; }
+  .rival-card h3 { font-size: 20px; margin-top: 12px; color: var(--ink); }
+  .rival-card .rtitle { font-size: 14px; font-style: italic; color: var(--ink-dim); margin: 2px 0 8px; }
+  .rival-card .rhp { font-size: 15px; color: var(--red); }
+  .rival-card .stars { color: var(--gold-hi); font-size: 19px; letter-spacing: 3px; min-height: 24px; }
+  .rival-card .lock { position: absolute; top: 10px; right: 12px; font-size: 22px; color: #d8cdea; }
+  .court-foot { margin-top: 34px; display: flex; gap: 16px; align-items: center; }
+  .record { color: var(--ink-dim); font-size: 16px; }
+
+  /* ---------- duel table ---------- */
+  #screen-duel { padding: 10px 18px 8px; }
+  .hero-bar { width: 100%; display: flex; align-items: center; gap: 16px; min-height: 88px; }
+  .hero {
+    display: flex; align-items: center; gap: 12px; background: var(--panel);
+    border: 2px solid #6b5a8f; border-radius: 14px; padding: 8px 16px 8px 8px; position: relative;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .hero .portrait { width: 62px; height: 74px; border-radius: 34px 34px 8px 8px; overflow: hidden; border: 2px solid var(--gold); flex: none; }
+  .hero .portrait svg { width: 100%; height: 100%; display: block; }
+  .hero .hname { font-size: 20px; line-height: 1.15; }
+  .hero .htitle { font-size: 13px; font-style: italic; color: var(--ink-dim); }
+  .hp-orb {
+    width: 52px; height: 52px; border-radius: 50%; flex: none; display: grid; place-items: center;
+    background: radial-gradient(circle at 35% 30%, #ff9a8a, #c22e24 60%, #7d1710);
+    border: 2px solid #ffb3a3; font-size: 24px; font-weight: bold; color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,.7); box-shadow: 0 3px 10px rgba(0,0,0,.5);
+  }
+  .hero.targetable { border-color: var(--red); box-shadow: 0 0 0 3px rgba(224,72,62,.55), 0 0 26px rgba(224,72,62,.5); cursor: pointer; }
+  .hero.friendly-target { border-color: var(--green); box-shadow: 0 0 0 3px rgba(87,196,106,.5); cursor: pointer; }
+  .energy { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--ink-dim); }
+  .pips { display: flex; gap: 3px; }
+  .pip { width: 15px; height: 15px; transform: rotate(45deg); border: 1.5px solid #7fb8dd; background: transparent; border-radius: 3px; }
+  .pip.full { background: radial-gradient(circle at 40% 35%, #cfeaff, var(--blue) 70%); box-shadow: 0 0 7px rgba(74,163,216,.8); }
+  .deck-pile { margin-left: auto; text-align: center; color: var(--ink-dim); font-size: 14px; }
+  .deck-pile .pile {
+    width: 52px; height: 72px; border-radius: 7px; overflow: hidden; border: 2px solid var(--gold);
+    box-shadow: 3px 3px 0 #241631, 6px 6px 0 rgba(0,0,0,.35); margin: 0 auto 3px;
+  }
+  .deck-pile .pile svg { width: 100%; height: 100%; display: block; }
+  .rival-hand { display: flex; margin-left: 8px; }
+  .rival-hand .back {
+    width: 56px; height: 80px; border-radius: 7px; overflow: hidden; border: 2px solid #8a6d1f;
+    margin-left: -22px; box-shadow: 0 4px 10px rgba(0,0,0,.5); transform: rotate(var(--tilt, 0deg));
+  }
+  .rival-hand .back:first-child { margin-left: 0; }
+  .rival-hand .back svg { width: 100%; height: 100%; display: block; }
+
+  .board {
+    width: 100%; flex: none; height: 178px; display: flex; align-items: center; justify-content: center;
+    gap: 16px; border-radius: 18px; position: relative;
+    background: radial-gradient(900px 220px at 50% 50%, rgba(88,58,140,.5), rgba(36,22,49,.25) 75%);
+    border: 1px solid rgba(201,162,39,.28);
+  }
+  .board .empty-note { color: #7d6ba3; font-style: italic; font-size: 17px; }
+  .midline {
+    width: 100%; display: flex; align-items: center; gap: 18px; padding: 7px 4px; min-height: 58px;
+  }
+  .banner {
+    font-size: 21px; font-variant: small-caps; letter-spacing: 2px; color: var(--gold-hi);
+    min-width: 250px;
+  }
+  .log-line { flex: 1; text-align: center; color: var(--ink-dim); font-style: italic; font-size: 17px; }
+  .score-line { color: var(--ink-dim); font-size: 15px; text-align: right; min-width: 190px; }
+  .score-line b { color: var(--ink); }
+
+  /* ---------- cards ---------- */
+  .card {
+    width: 142px; height: 198px; border-radius: 12px; position: relative; flex: none;
+    background: linear-gradient(165deg, #f7ecd2, #e6d3a8 60%, #d9bf8a);
+    border: 3px solid var(--house, #8d7fb8); color: #2c1e10;
+    box-shadow: 0 8px 20px rgba(0,0,0,.55); padding: 7px 8px;
+    display: flex; flex-direction: column; transition: transform .14s, box-shadow .14s;
+  }
+  .card .cname {
+    font-size: 14.5px; font-weight: bold; text-align: center; line-height: 1.12; min-height: 33px;
+    display: flex; align-items: center; justify-content: center; padding: 0 14px;
+  }
+  .card .art { height: 76px; border-radius: 7px; overflow: hidden; border: 2px solid rgba(44,30,16,.55); flex: none; }
+  .card .art svg { width: 100%; height: 100%; display: block; }
+  .card .ctext { font-size: 12.5px; line-height: 1.25; text-align: center; padding: 6px 3px 2px; flex: 1; }
+  .card .cflavor { font-size: 11px; font-style: italic; color: #6d573a; text-align: center; padding: 0 2px; }
+  .gem {
+    position: absolute; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 19px; font-weight: bold; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.65);
+    border: 2px solid rgba(255,255,255,.75); box-shadow: 0 3px 8px rgba(0,0,0,.5); z-index: 3;
+  }
+  .gem.cost { top: -11px; left: -11px; background: radial-gradient(circle at 35% 30%, #a8d8f5, #2470a8 65%, #14486e); }
+  .gem.atk { bottom: -11px; left: -11px; background: radial-gradient(circle at 35% 30%, #ffd98a, #c98a1b 65%, #7d5410); border-radius: 9px; }
+  .gem.hp { bottom: -11px; right: -11px; background: radial-gradient(circle at 35% 30%, #ff9a8a, #c22e24 65%, #7d1710); }
+  .gem.hp.hurt { color: #ffe1dc; }
+  .sigil { position: absolute; top: 5px; right: 8px; font-size: 15px; color: var(--house, #8d7fb8); z-index: 2; }
+
+  .hand { display: flex; justify-content: center; align-items: flex-end; min-height: 224px; width: 100%; padding: 4px 0 24px; }
+  .hand .card { margin-left: -26px; transform: rotate(var(--tilt, 0deg)) translateY(var(--lift, 0px)); }
+  .hand .card:first-child { margin-left: 0; }
+  .hand .card.playable { cursor: pointer; box-shadow: 0 0 0 2px rgba(87,196,106,.85), 0 10px 24px rgba(0,0,0,.6); }
+  .hand .card.playable:hover, .hand .card.selected {
+    transform: rotate(0deg) translateY(-26px) scale(1.14); z-index: 20;
+    box-shadow: 0 0 0 3px var(--gold-hi), 0 18px 34px rgba(0,0,0,.65);
+  }
+  .hand .card.unplayable { filter: saturate(.55) brightness(.82); }
+
+  .minion { width: 118px; height: 164px; }
+  .minion .cname { font-size: 13px; min-height: 30px; }
+  .minion .art { height: 62px; }
+  .minion .ctext { font-size: 11.5px; }
+  .minion.ready { cursor: pointer; box-shadow: 0 0 0 2px rgba(87,196,106,.9), 0 8px 20px rgba(0,0,0,.55); }
+  .minion.ready:hover { transform: translateY(-6px); }
+  .minion.selected { box-shadow: 0 0 0 3px var(--gold-hi), 0 14px 28px rgba(0,0,0,.65); transform: translateY(-10px) scale(1.06); z-index: 15; }
+  .minion.targetable { cursor: pointer; box-shadow: 0 0 0 3px rgba(224,72,62,.9), 0 8px 20px rgba(0,0,0,.55); animation: pulse .8s ease-in-out infinite; }
+  .minion.friendly-target { cursor: pointer; box-shadow: 0 0 0 3px rgba(87,196,106,.9), 0 8px 20px rgba(0,0,0,.55); animation: pulse .8s ease-in-out infinite; }
+  .minion.spent { filter: saturate(.6) brightness(.85); }
+  .minion .kw-badge {
+    position: absolute; top: -10px; right: -8px; z-index: 4; background: #2c1e10; color: var(--gold-hi);
+    border: 1.5px solid var(--gold); border-radius: 999px; font-size: 11px; padding: 2px 9px; letter-spacing: 1px;
+  }
+  .minion.warded::after {
+    content: ''; position: absolute; inset: -7px; border-radius: 16px; pointer-events: none;
+    border: 2px solid rgba(140,210,255,.85); box-shadow: 0 0 16px rgba(120,200,255,.65), inset 0 0 14px rgba(120,200,255,.35);
+  }
+  @keyframes pulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.22); } }
+  @keyframes lunge { 0% { translate: 0 0; } 40% { translate: 0 var(--lunge, -34px); } 100% { translate: 0 0; } }
+  .lunging { animation: lunge .42s ease-in-out; z-index: 30; }
+  @keyframes shake { 0%,100% { translate: 0 0; } 25% { translate: -6px 2px; } 60% { translate: 6px -2px; } }
+  .shaking { animation: shake .34s ease-in-out; }
+  @keyframes dealIn { from { opacity: 0; translate: 0 46px; rotate: 4deg; } to { opacity: 1; translate: 0 0; rotate: 0deg; } }
+  .dealt { animation: dealIn .38s ease-out; }
+  @keyframes dieOut { to { opacity: 0; scale: .72; rotate: -7deg; filter: grayscale(1); } }
+  .dying { animation: dieOut .45s ease-in forwards; }
+  .float-num {
+    position: absolute; z-index: 60; font-size: 34px; font-weight: bold; pointer-events: none;
+    text-shadow: 0 2px 6px rgba(0,0,0,.85); animation: floatUp 1.05s ease-out forwards;
+  }
+  @keyframes floatUp { 0% { opacity: 0; translate: 0 8px; scale: .7; } 18% { opacity: 1; scale: 1.15; } 100% { opacity: 0; translate: 0 -58px; scale: 1; } }
+
+  /* ---------- overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; display: none; place-items: center; z-index: 80;
+    background: rgba(10, 5, 20, 0.66); backdrop-filter: blur(2px);
+  }
+  .overlay.on { display: grid; }
+  .sheet {
+    width: 620px; background: linear-gradient(180deg, #2c1c48, #1c1030); border: 2px solid var(--gold);
+    border-radius: 18px; padding: 36px 44px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,.75);
+  }
+  .sheet h2 { font-size: 54px; font-variant: small-caps; letter-spacing: 4px; }
+  .sheet h2.win { color: var(--gold-hi); text-shadow: 0 0 30px rgba(232,199,102,.5); }
+  .sheet h2.lose { color: #b9a8d8; }
+  .sheet .verdict { font-style: italic; color: var(--ink-dim); font-size: 18px; margin: 8px 0 18px; }
+  .sheet .stars-big { font-size: 44px; color: var(--gold-hi); letter-spacing: 10px; margin-bottom: 14px; }
+  .sheet table { margin: 0 auto 22px; border-collapse: collapse; font-size: 17px; }
+  .sheet td { padding: 4px 18px; color: var(--ink-dim); text-align: left; }
+  .sheet td:last-child { color: var(--ink); text-align: right; font-weight: bold; }
+  .sheet .row { display: flex; gap: 14px; justify-content: center; }
+  .sheet .rules { text-align: left; font-size: 16.5px; line-height: 1.55; color: var(--ink); }
+  .sheet .rules b { color: var(--gold-hi); }
+  .sheet .rules li { margin: 0 0 9px 20px; }
+  #test-output {
+    position: absolute; inset: 0; z-index: 200; background: #0d0718; color: #b8f0c0;
+    font-family: monospace; font-size: 15px; padding: 28px; white-space: pre-wrap; overflow: auto; display: none;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="embers" width="1280" height="860"></canvas>
+
+  <section id="screen-title" class="screen on">
+    <div class="crest">♚</div>
+    <h1 class="title">Emberfall Court</h1>
+    <div class="subtitle">Five rivals hold the court. Take their seats — one duel at a time.</div>
+    <div class="title-cards" id="title-cards"></div>
+    <div class="title-row">
+      <button class="btn" id="btn-enter">Enter the Court</button>
+      <button class="btn ghost" id="btn-rules">How to Play</button>
+      <button class="btn ghost" id="btn-mute">Sound: On</button>
+    </div>
+    <div class="diff-row"><span>Difficulty</span><span id="diff-buttons"></span></div>
+    <div class="title-foot" id="title-record"></div>
+  </section>
+
+  <section id="screen-court" class="screen">
+    <h2>The Court of Emberfall</h2>
+    <div class="lede">Defeat each rival to unlock the next seat. Stars reward a swift, unscathed victory.</div>
+    <div class="rivals" id="rivals"></div>
+    <div class="court-foot">
+      <button class="btn small ghost" id="btn-back-title">← Title</button>
+      <span class="record" id="court-record"></span>
+    </div>
+  </section>
+
+  <section id="screen-duel" class="screen">
+    <div class="hero-bar">
+      <div class="hero" id="rival-hero"></div>
+      <div class="rival-hand" id="rival-hand"></div>
+      <div class="energy" id="rival-energy"></div>
+      <div class="deck-pile" id="rival-deck"></div>
+    </div>
+    <div class="board" id="rival-board"></div>
+    <div class="midline">
+      <div class="banner" id="banner">Your turn</div>
+      <div class="log-line" id="log-line"></div>
+      <div class="score-line" id="score-line"></div>
+      <button class="btn small" id="btn-end-turn">End Turn</button>
+      <button class="btn small ghost" id="btn-concede">Concede</button>
+    </div>
+    <div class="board" id="player-board"></div>
+    <div class="hero-bar">
+      <div class="hero" id="player-hero"></div>
+      <div class="energy" id="player-energy"></div>
+      <div class="deck-pile" id="player-deck"></div>
+    </div>
+    <div class="hand" id="player-hand"></div>
+  </section>
+
+  <div class="overlay" id="overlay-end">
+    <div class="sheet">
+      <h2 id="end-title">Victory</h2>
+      <div class="verdict" id="end-verdict"></div>
+      <div class="stars-big" id="end-stars"></div>
+      <table id="end-stats"></table>
+      <div class="row">
+        <button class="btn" id="btn-rematch">Rematch</button>
+        <button class="btn ghost" id="btn-to-court">The Court</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay-rules">
+    <div class="sheet">
+      <h2 style="color:var(--gold-hi)">How to Play</h2>
+      <div class="verdict">A duel of seats, spells and nerve.</div>
+      <ul class="rules">
+        <li>Each turn you gain an <b>energy crystal</b> (up to 10) and draw a card. Spend energy to play cards from your hand.</li>
+        <li><b>Minions</b> take seats on your side of the table (at most five). Click a glowing minion, then click what it should attack. Minions usually cannot attack the turn they arrive.</li>
+        <li><b>Guard</b> minions must be attacked first. <b>Swift</b> attacks at once. <b>Ward</b> prevents the first damage. <b>Drain</b> heals your hero. <b>Venom</b> destroys any minion it wounds.</li>
+        <li><b>Spells</b> resolve immediately — some ask you to choose a target, highlighted in red or green.</li>
+        <li>Reduce the rival hero to <b>0 health</b> to take their seat. Run out of cards and fatigue will finish you.</li>
+        <li>Keys: <b>Space</b> ends your turn, <b>Esc</b> cancels a selection, <b>M</b> mutes.</li>
+      </ul>
+      <div class="row" style="margin-top:20px"><button class="btn" id="btn-close-rules">To the Court</button></div>
+    </div>
+  </div>
+
+  <div id="test-output"></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
